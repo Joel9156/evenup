@@ -4,5 +4,7 @@ namespace EvenUp.Api.Services;
 
 public interface ISettlementMessageService
 {
-    Task<List<SettlementMessageResponse>?> GenerateMessagesAsync(Guid settlementId, GenerateSettlementMessagesRequest request, CancellationToken ct = default);
+    // requestingUserId is the signed-in caller, or null for an anonymous guest. Saved bank
+    // details are only decrypted for a caller who is a signed-in member of the settlement's group.
+    Task<List<SettlementMessageResponse>?> GenerateMessagesAsync(Guid settlementId, Guid? requestingUserId, GenerateSettlementMessagesRequest request, CancellationToken ct = default);
 }
