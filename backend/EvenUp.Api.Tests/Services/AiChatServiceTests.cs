@@ -386,4 +386,18 @@ public class AiChatServiceTests
         Assert.Equal(3, result.Value.Suggestion!.Shares.Count);
         Assert.Contains(result.Value.Suggestion.Shares, s => s.DisplayName == "Anthony" && s.Amount == 10m);
     }
+
+    [Fact]
+    public async Task ProcessMessageAsync_TotalAboveLimit_AsksForClarificationInsteadOfSuggesting()
+    {
+        using var db = CreateDb();
+        var seed = await SeedGroupAsync(db);
+        var sut = new AiChatService(db, new FakeAiExpenseParser(Resolved("Yacht", 2_000_000m, "Alice", ["Alice", "Bob"])));
+
+        var result = await sut.ProcessMessageAsync(seed.Group.Id, seed.AliceUser.Id, AnyRequest());
+
+        Assert.True(result.Succeeded);
+        Assert.True(result.Value!.NeedsClarification);
+        Assert.Null(result.Value.Suggestion);
+    }
 }

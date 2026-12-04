@@ -7,7 +7,7 @@ public class UpdateExpenseRequest
     [Required, MinLength(1), MaxLength(200)]
     public string Description { get; set; } = string.Empty;
 
-    [Range(0.01, double.MaxValue)]
+    [Range(typeof(decimal), ExpenseLimits.MinAmountText, ExpenseLimits.MaxAmountText, ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true, ErrorMessage = ExpenseLimits.AmountRangeMessage)]
     public decimal TotalAmount { get; set; }
 
     [Required]
