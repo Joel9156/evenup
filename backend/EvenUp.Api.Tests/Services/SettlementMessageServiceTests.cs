@@ -84,7 +84,7 @@ public class SettlementMessageServiceTests
         using var db = CreateDb();
         var sut = CreateService(db, CreateEncryption());
 
-        var result = await sut.GenerateMessagesAsync(Guid.NewGuid(), new GenerateSettlementMessagesRequest());
+        var result = await sut.GenerateMessagesAsync(Guid.NewGuid(), null, new GenerateSettlementMessagesRequest());
 
         Assert.Null(result);
     }
@@ -97,12 +97,68 @@ public class SettlementMessageServiceTests
         var seed = await SeedScenarioAsync(db, encryption);
         var sut = CreateService(db, encryption);
 
-        var result = await sut.GenerateMessagesAsync(seed.Settlement.Id, new GenerateSettlementMessagesRequest());
+        var result = await sut.GenerateMessagesAsync(seed.Settlement.Id, seed.Alice.UserId, new GenerateSettlementMessagesRequest());
 
         var message = Assert.Single(result!);
         Assert.True(message.AccountInfoProvided);
+        Assert.False(message.AccountHidden);
         Assert.Contains("Kiwibank", message.MessageText);
         Assert.Contains("1234567890", message.MessageText); // decrypted, not the ciphertext
+    }
+
+    [Fact]
+    public async Task GenerateMessagesAsync_AnonymousCaller_SavedAccountIsHiddenNotDecrypted()
+    {
+        using var db = CreateDb();
+        var encryption = CreateEncryption();
+        var seed = await SeedScenarioAsync(db, encryption);
+        var sut = CreateService(db, encryption);
+
+        var result = await sut.GenerateMessagesAsync(seed.Settlement.Id, null, new GenerateSettlementMessagesRequest());
+
+        var message = Assert.Single(result!);
+        Assert.False(message.AccountInfoProvided);
+        Assert.True(message.AccountHidden);
+        Assert.DoesNotContain("1234567890", message.MessageText);
+        Assert.DoesNotContain("1234567890", message.MailtoLink);
+        Assert.DoesNotContain("1234567890", message.WhatsAppLink);
+        Assert.DoesNotContain("Kiwibank", message.MessageText);
+    }
+
+    [Fact]
+    public async Task GenerateMessagesAsync_SignedInUserOutsideTheGroup_SavedAccountIsHidden()
+    {
+        using var db = CreateDb();
+        var encryption = CreateEncryption();
+        var seed = await SeedScenarioAsync(db, encryption);
+        var sut = CreateService(db, encryption);
+
+        var result = await sut.GenerateMessagesAsync(seed.Settlement.Id, Guid.NewGuid(), new GenerateSettlementMessagesRequest());
+
+        var message = Assert.Single(result!);
+        Assert.True(message.AccountHidden);
+        Assert.DoesNotContain("1234567890", message.MessageText);
+    }
+
+    [Fact]
+    public async Task GenerateMessagesAsync_AnonymousCallerSuppliesOverrideForHiddenAccount_OverrideIsUsed()
+    {
+        using var db = CreateDb();
+        var encryption = CreateEncryption();
+        var seed = await SeedScenarioAsync(db, encryption);
+        var sut = CreateService(db, encryption);
+
+        var request = new GenerateSettlementMessagesRequest
+        {
+            AccountOverrides = [new AccountOverride { MemberId = seed.Alice.Id, BankName = "ANZ", AccountNumber = "99998888" }],
+        };
+        var result = await sut.GenerateMessagesAsync(seed.Settlement.Id, null, request);
+
+        var message = Assert.Single(result!);
+        Assert.True(message.AccountInfoProvided);
+        Assert.False(message.AccountHidden);
+        Assert.Contains("99998888", message.MessageText);
+        Assert.DoesNotContain("1234567890", message.MessageText);
     }
 
     [Fact]
@@ -131,10 +187,11 @@ public class SettlementMessageServiceTests
 
         var sut = CreateService(db, encryption);
 
-        var result = await sut.GenerateMessagesAsync(settlement.Id, new GenerateSettlementMessagesRequest());
+        var result = await sut.GenerateMessagesAsync(settlement.Id, null, new GenerateSettlementMessagesRequest());
 
         var message = Assert.Single(result!);
         Assert.False(message.AccountInfoProvided);
+        Assert.False(message.AccountHidden); // genuinely no account — not the same as "hidden from you"
         Assert.Contains("no account on file", message.MessageText);
     }
 
@@ -166,7 +223,7 @@ public class SettlementMessageServiceTests
         {
             AccountOverrides = [new AccountOverride { MemberId = bob.Id, BankName = "ANZ", AccountNumber = "99998888" }],
         };
-        var result = await sut.GenerateMessagesAsync(settlement.Id, request);
+        var result = await sut.GenerateMessagesAsync(settlement.Id, null, request);
 
         var message = Assert.Single(result!);
         Assert.True(message.AccountInfoProvided);
@@ -182,7 +239,7 @@ public class SettlementMessageServiceTests
         var seed = await SeedScenarioAsync(db, encryption);
         var sut = CreateService(db, encryption);
 
-        var result = await sut.GenerateMessagesAsync(seed.Settlement.Id, new GenerateSettlementMessagesRequest());
+        var result = await sut.GenerateMessagesAsync(seed.Settlement.Id, seed.Alice.UserId, new GenerateSettlementMessagesRequest());
 
         var message = Assert.Single(result!);
         Assert.StartsWith("mailto:?subject=", message.MailtoLink);

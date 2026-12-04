@@ -47,7 +47,7 @@ public class ExpenseServiceTests
         var seed = await SeedGroupAsync(db);
         var sut = new ExpenseService(db);
 
-        var result = await sut.CreateExpenseAsync(seed.Group.Id, new CreateExpenseRequest
+        var result = await sut.CreateExpenseAsync(seed.Group.Id, seed.CreatorUser.Id, new CreateExpenseRequest
         {
             Description = "Dinner",
             TotalAmount = 90,
@@ -73,7 +73,7 @@ public class ExpenseServiceTests
         var seed = await SeedGroupAsync(db);
         var sut = new ExpenseService(db);
 
-        var result = await sut.CreateExpenseAsync(seed.Group.Id, new CreateExpenseRequest
+        var result = await sut.CreateExpenseAsync(seed.Group.Id, seed.CreatorUser.Id, new CreateExpenseRequest
         {
             Description = "Dinner",
             TotalAmount = 90,
@@ -97,7 +97,7 @@ public class ExpenseServiceTests
         var seed = await SeedGroupAsync(db);
         var sut = new ExpenseService(db);
 
-        var result = await sut.CreateExpenseAsync(seed.Group.Id, new CreateExpenseRequest
+        var result = await sut.CreateExpenseAsync(seed.Group.Id, seed.CreatorUser.Id, new CreateExpenseRequest
         {
             Description = "Dinner",
             TotalAmount = 30,
@@ -116,7 +116,7 @@ public class ExpenseServiceTests
         using var db = CreateDb();
         var sut = new ExpenseService(db);
 
-        var result = await sut.CreateExpenseAsync(Guid.NewGuid(), new CreateExpenseRequest
+        var result = await sut.CreateExpenseAsync(Guid.NewGuid(), null, new CreateExpenseRequest
         {
             Description = "Dinner",
             TotalAmount = 30,
@@ -136,7 +136,7 @@ public class ExpenseServiceTests
         var seed = await SeedGroupAsync(db);
         var sut = new ExpenseService(db);
 
-        var created = await sut.CreateExpenseAsync(seed.Group.Id, new CreateExpenseRequest
+        var created = await sut.CreateExpenseAsync(seed.Group.Id, seed.CreatorUser.Id, new CreateExpenseRequest
         {
             Description = "Dinner",
             TotalAmount = 60,
@@ -170,7 +170,7 @@ public class ExpenseServiceTests
         var seed = await SeedGroupAsync(db);
         var sut = new ExpenseService(db);
 
-        var created = await sut.CreateExpenseAsync(seed.Group.Id, new CreateExpenseRequest
+        var created = await sut.CreateExpenseAsync(seed.Group.Id, seed.CreatorUser.Id, new CreateExpenseRequest
         {
             Description = "Dinner",
             TotalAmount = 30,
@@ -200,7 +200,7 @@ public class ExpenseServiceTests
         var sut = new ExpenseService(db);
 
         // The guest member itself created the expense (guests are allowed to add expenses).
-        var created = await sut.CreateExpenseAsync(seed.Group.Id, new CreateExpenseRequest
+        var created = await sut.CreateExpenseAsync(seed.Group.Id, null, new CreateExpenseRequest
         {
             Description = "Snacks",
             TotalAmount = 10,
@@ -230,7 +230,7 @@ public class ExpenseServiceTests
         var seed = await SeedGroupAsync(db);
         var sut = new ExpenseService(db);
 
-        var created = await sut.CreateExpenseAsync(seed.Group.Id, new CreateExpenseRequest
+        var created = await sut.CreateExpenseAsync(seed.Group.Id, seed.CreatorUser.Id, new CreateExpenseRequest
         {
             Description = "Dinner",
             TotalAmount = 30,
@@ -253,7 +253,7 @@ public class ExpenseServiceTests
         var seed = await SeedGroupAsync(db);
         var sut = new ExpenseService(db);
 
-        var created = await sut.CreateExpenseAsync(seed.Group.Id, new CreateExpenseRequest
+        var created = await sut.CreateExpenseAsync(seed.Group.Id, seed.CreatorUser.Id, new CreateExpenseRequest
         {
             Description = "Dinner",
             TotalAmount = 30,
@@ -278,5 +278,65 @@ public class ExpenseServiceTests
         var result = await sut.GetExpensesAsync(Guid.NewGuid());
 
         Assert.Null(result);
+    }
+
+    private static CreateExpenseRequest SoloExpense(Member paidAndCreatedBy) => new()
+    {
+        Description = "Taxi",
+        TotalAmount = 20,
+        PaidByMemberId = paidAndCreatedBy.Id,
+        CreatedByMemberId = paidAndCreatedBy.Id,
+        Shares = [new ExpenseShareRequest { MemberId = paidAndCreatedBy.Id, Amount = 20 }],
+    };
+
+    [Fact]
+    public async Task CreateExpenseAsync_ActingAsSignedInMemberWithoutSignIn_ReturnsUnauthenticated()
+    {
+        using var db = CreateDb();
+        var seed = await SeedGroupAsync(db);
+        var sut = new ExpenseService(db);
+
+        var result = await sut.CreateExpenseAsync(seed.Group.Id, null, SoloExpense(seed.CreatorMember));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(ExpenseError.Unauthenticated, result.Error);
+        Assert.Empty(db.Expenses);
+    }
+
+    [Fact]
+    public async Task CreateExpenseAsync_ActingAsAnotherSignedInUsersMember_ReturnsForbidden()
+    {
+        using var db = CreateDb();
+        var seed = await SeedGroupAsync(db);
+        var sut = new ExpenseService(db);
+
+        var result = await sut.CreateExpenseAsync(seed.Group.Id, seed.OtherUser.Id, SoloExpense(seed.CreatorMember));
+
+        Assert.Equal(ExpenseError.Forbidden, result.Error);
+        Assert.Empty(db.Expenses);
+    }
+
+    [Fact]
+    public async Task CreateExpenseAsync_SignedInUserActingAsGuestMember_ReturnsForbidden()
+    {
+        using var db = CreateDb();
+        var seed = await SeedGroupAsync(db);
+        var sut = new ExpenseService(db);
+
+        var result = await sut.CreateExpenseAsync(seed.Group.Id, seed.CreatorUser.Id, SoloExpense(seed.GuestMember));
+
+        Assert.Equal(ExpenseError.Forbidden, result.Error);
+    }
+
+    [Fact]
+    public async Task CreateExpenseAsync_AnonymousCallerActingAsGuestMember_Succeeds()
+    {
+        using var db = CreateDb();
+        var seed = await SeedGroupAsync(db);
+        var sut = new ExpenseService(db);
+
+        var result = await sut.CreateExpenseAsync(seed.Group.Id, null, SoloExpense(seed.GuestMember));
+
+        Assert.True(result.Succeeded);
     }
 }

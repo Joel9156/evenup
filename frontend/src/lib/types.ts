@@ -84,6 +84,7 @@ export interface SettlementMessageResponse {
   toDisplayName: string
   amount: number
   accountInfoProvided: boolean
+  accountHidden: boolean
   messageText: string
   mailtoLink: string
   whatsAppLink: string

@@ -132,8 +132,21 @@ export function GroupSettlePage() {
               {!message.accountInfoProvided && (
                 <div className="flex flex-col gap-2 rounded border border-dashed p-3">
                   <p className="text-xs text-muted-foreground">
-                    {message.toDisplayName} hasn't registered a bank account — enter it here to include it in the
-                    message:
+                    {message.accountHidden ? (
+                      <>
+                        {message.toDisplayName}'s saved bank details are only shown to signed-in members of this
+                        group.{' '}
+                        <Link to="/login" className="underline">
+                          Sign in
+                        </Link>{' '}
+                        to see them, or enter them here to include them in the message:
+                      </>
+                    ) : (
+                      <>
+                        {message.toDisplayName} hasn't registered a bank account — enter it here to include it in
+                        the message:
+                      </>
+                    )}
                   </p>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor={`bank-${key}`}>Bank name</Label>

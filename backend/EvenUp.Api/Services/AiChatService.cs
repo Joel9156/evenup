@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using EvenUp.Api.Data;
 using EvenUp.Api.Dtos.AiChat;
+using EvenUp.Api.Dtos.Expenses;
 using EvenUp.Api.Models;
 
 namespace EvenUp.Api.Services;
@@ -149,6 +150,12 @@ public class AiChatService(EvenUpDbContext db, IAiExpenseParser aiExpenseParser)
             }
 
             splitMembers.Add(member);
+        }
+
+        if (toolResult.TotalAmount > ExpenseLimits.MaxAmount)
+        {
+            return AiChatResult<AiChatResponse>.Ok(NeedsClarification(
+                $"That amount is above the {ExpenseLimits.MaxAmount:N0} limit for a single expense. Could you double-check it?", addedMemberNames));
         }
 
         if (toolResult.TotalAmount <= 0 || (splitMembers.Count == 0 && personalItems.Count == 0))

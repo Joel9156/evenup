@@ -15,7 +15,11 @@ public class ExpensesController(IExpenseService expenseService) : ControllerBase
     [HttpPost("api/groups/{groupId:guid}/expenses")]
     public async Task<ActionResult<ExpenseResponse>> Create(Guid groupId, CreateExpenseRequest request, CancellationToken ct)
     {
-        var result = await expenseService.CreateExpenseAsync(groupId, request, ct);
+        // Public so guests can add expenses, but a valid sign-in (if sent) is what proves a
+        // caller may act as a signed-in member — see ExpenseService.CreateExpenseAsync.
+        Guid? signedInUserId = User.Identity?.IsAuthenticated == true ? User.GetUserId() : null;
+
+        var result = await expenseService.CreateExpenseAsync(groupId, signedInUserId, request, ct);
         return ToActionResult(result);
     }
 
@@ -53,7 +57,8 @@ public class ExpensesController(IExpenseService expenseService) : ControllerBase
         ExpenseError.None => Ok(result.Value),
         ExpenseError.GroupNotFound => NotFound(new { message = "Group not found." }),
         ExpenseError.ExpenseNotFound => NotFound(new { message = "Expense not found." }),
-        ExpenseError.Forbidden => Forbid(),
+        ExpenseError.Unauthenticated => Unauthorized(new { message = "Please sign in again to add expenses as this member." }),
+        ExpenseError.Forbidden => StatusCode(StatusCodes.Status403Forbidden, new { message = "You don't have permission to do that." }),
         ExpenseError.ShareSumMismatch => BadRequest(new { message = "Shares must add up to the total amount." }),
         ExpenseError.InvalidRequest => BadRequest(new { message = "One or more members are invalid, or amounts are not positive." }),
         _ => BadRequest(),

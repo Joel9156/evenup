@@ -10,7 +10,7 @@ public class ExpenseService(EvenUpDbContext db) : IExpenseService
     // Rounding tolerance for comparing decimal sums (avoids false mismatches from cent-level rounding).
     private const decimal AmountTolerance = 0.01m;
 
-    public async Task<ExpenseResult<ExpenseResponse>> CreateExpenseAsync(Guid groupId, CreateExpenseRequest request, CancellationToken ct = default)
+    public async Task<ExpenseResult<ExpenseResponse>> CreateExpenseAsync(Guid groupId, Guid? requestingUserId, CreateExpenseRequest request, CancellationToken ct = default)
     {
         var group = await db.Groups.Include(g => g.Members).FirstOrDefaultAsync(g => g.Id == groupId, ct);
         if (group is null)
@@ -22,6 +22,19 @@ public class ExpenseService(EvenUpDbContext db) : IExpenseService
         if (!memberIds.Contains(request.PaidByMemberId) || !memberIds.Contains(request.CreatedByMemberId))
         {
             return ExpenseResult<ExpenseResponse>.Fail(ExpenseError.InvalidRequest);
+        }
+
+        // CreatedByMemberId is supplied by the client, so it has to be tied to whoever is really
+        // calling: a signed-in caller may only act as their own member, and an anonymous caller
+        // may only act as a guest member (UserId null). Without this anyone holding a group id
+        // could author expenses in a signed-in member's name — and that member could then
+        // edit or delete them. Guests still can't prove which guest they are; that needs a
+        // guest token and is a known limitation.
+        var creator = group.Members.First(m => m.Id == request.CreatedByMemberId);
+        if (creator.UserId != requestingUserId)
+        {
+            return ExpenseResult<ExpenseResponse>.Fail(
+                creator.UserId is not null && requestingUserId is null ? ExpenseError.Unauthenticated : ExpenseError.Forbidden);
         }
 
         var shareError = ValidateShares(request.TotalAmount, memberIds, request.Shares);

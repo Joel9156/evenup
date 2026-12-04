@@ -9,6 +9,8 @@ public enum ExpenseError
     InvalidRequest,
     ShareSumMismatch,
     Forbidden,
+    // The request acts as a signed-in member but carries no valid sign-in.
+    Unauthenticated,
 }
 
 public class ExpenseResult<T>

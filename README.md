@@ -33,6 +33,16 @@ The chat doesn't write to the database directly. It calls an OpenAI function-cal
 - **Guest permissions are enforced by the data model, not a role flag.** A guest's `Member.UserId` is always `null`, and the check for "can this person edit this expense" is `expense.CreatedByMember.UserId == requestingUserId`. A guest's `null` can structurally never equal a real user id, so there's no code path that can accidentally let a guest edit or delete anything
 - **Invite codes** are 8-character cryptographically random strings, generated with `RandomNumberGenerator`, from an alphabet that excludes visually ambiguous characters (`0/O`, `1/I/L`)
 
+## Known limitations
+
+Guest participation (joining from an invite link, no account) is a deliberate design choice, and it comes with trade-offs worth stating plainly.
+
+- **Reads are public on purpose.** `GET` group, expenses and balances don't require sign-in. A group id (a random GUID, discoverable from the invite link) is effectively the access secret. This keeps the "browse the demo with no sign-up" flow working, and what these endpoints expose is names and amounts only. Bank details never travel through them: saved account numbers are decrypted only for a signed-in member of the group, and guests see a "sign in to view" notice (they can still type an account in for a settlement message).
+- **A guest can't prove which guest they are.** A guest's identity is just a member id remembered in their browser, so one guest can act as another guest. What the server *does* enforce: nobody can author an expense in a signed-in member's name without that member's sign-in, and only a signed-in creator can edit or delete an expense. Creating a settlement snapshot (`POST /settle`) is also open to anyone with the group id. The planned fix is a signed, stateless guest token issued at join time (no schema change), which would bind guest actions to a member and let reads and settle be gated.
+- **Rate limiting is partial.** The paid AI chat call is limited per signed-in user (10 per minute) and capped at 20 messages of 2000 characters. Login and registration have no IP-based limit yet; that is deferred until after the planned AWS move, because the proxy layer in front of the API changes and the client IP has to be read from the right forwarded header. The counters live in process memory, so they reset on restart and are per instance.
+- **The JWT is kept in `localStorage`**, which is readable by any script that runs on the page, so an XSS bug would expose it.
+- **The deployed Postgres schema is created with `EnsureCreated`, not migrations**, so model changes don't apply to it automatically. Moving to proper Npgsql migrations is planned.
+
 ## Settlement algorithm
 
 Given each member's net balance (what they paid minus what they owe), the greedy algorithm repeatedly matches the largest creditor with the largest debtor and settles the smaller of the two amounts, until every balance is zero. It's O(n log n) and gets very close to the theoretical minimum number of transfers in practice, though it isn't guaranteed to be *exactly* optimal. Finding the true minimum is closer to a bin-packing problem (NP-hard) than something a greedy pass can solve outright. The tradeoff is deliberate. A fast, simple, well-tested approximation beats an exact solver nobody needs for group sizes this small.
@@ -45,7 +55,7 @@ Given each member's net balance (what they paid minus what they owe), the greedy
 | Frontend | React 19 + TypeScript, Vite, Tailwind CSS v4, shadcn/ui, Zustand |
 | Auth | JWT (HS256) |
 | AI | OpenAI Chat Completions (gpt-4o-mini), function calling |
-| Testing | xUnit, 76 tests covering settlement math, permission rules, and AI-chat resolution logic |
+| Testing | xUnit, 127 tests covering settlement math, permission rules, AI-chat resolution logic, and HTTP-level auth checks that boot the real API |
 | CI | GitHub Actions, backend test/build and frontend lint/build on every push |
 
 ## Getting started

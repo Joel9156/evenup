@@ -7,6 +7,6 @@ public class ExpenseShareRequest
     [Required]
     public Guid MemberId { get; set; }
 
-    [Range(0.01, double.MaxValue)]
+    [Range(typeof(decimal), ExpenseLimits.MinAmountText, ExpenseLimits.MaxAmountText, ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true, ErrorMessage = ExpenseLimits.AmountRangeMessage)]
     public decimal Amount { get; set; }
 }
