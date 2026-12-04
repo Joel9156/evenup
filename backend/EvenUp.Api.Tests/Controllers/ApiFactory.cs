@@ -24,6 +24,13 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("SeedDemoData", "false");
         builder.UseSetting("Jwt:Key", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48)));
         builder.UseSetting("Encryption:AesKeyBase64", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
+
+        builder.ConfigureServices(services =>
+        {
+            var real = services.Single(d => d.ServiceType == typeof(IAiExpenseParser));
+            services.Remove(real);
+            services.AddScoped<IAiExpenseParser, FakeAiExpenseParser>();
+        });
     }
 
     // Runs the callback inside a DI scope of the running app (same DbContext/services the

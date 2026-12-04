@@ -9,6 +9,6 @@ public class AiChatMessageDto
     [Required]
     public string Role { get; set; } = string.Empty;
 
-    [Required]
+    [Required, MaxLength(AiChatLimits.MaxMessageLength)]
     public string Content { get; set; } = string.Empty;
 }

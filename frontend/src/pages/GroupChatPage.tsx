@@ -21,6 +21,17 @@ interface EditableExpense {
   editingExpenseId: string | null
 }
 
+// Mirrors the backend's AiChatLimits. The whole conversation is resent each turn, so only the
+// most recent messages go out (the on-screen log keeps everything), each trimmed to the cap.
+const MAX_CHAT_MESSAGES = 20
+const MAX_CHAT_MESSAGE_LENGTH = 2000
+
+function toRequestMessages(conversation: AiChatMessageDto[]): AiChatMessageDto[] {
+  return conversation
+    .slice(-MAX_CHAT_MESSAGES)
+    .map((m) => ({ ...m, content: m.content.slice(0, MAX_CHAT_MESSAGE_LENGTH) }))
+}
+
 function summarize(suggestion: ExpenseSuggestion): string {
   const verb = suggestion.editingExpenseId ? "I'll update" : "I'll log"
   const shares = suggestion.shares.map((s) => `${s.displayName} $${s.amount.toFixed(2)}`).join(', ')
@@ -80,7 +91,7 @@ export function GroupChatPage() {
     try {
       const response = await apiFetch<AiChatResponse>(`/api/groups/${id}/ai-chat`, {
         method: 'POST',
-        body: { messages: nextConversation },
+        body: { messages: toRequestMessages(nextConversation) },
       })
 
       // Members the AI added are already saved (not staged like an expense suggestion) — reload
@@ -309,6 +320,7 @@ export function GroupChatPage() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Describe an expense..."
+          maxLength={MAX_CHAT_MESSAGE_LENGTH}
           disabled={isSending}
         />
         <Button type="submit" disabled={isSending || !input.trim()}>

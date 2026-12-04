@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using EvenUp.Api.Dtos.AiChat;
 using EvenUp.Api.Extensions;
+using EvenUp.Api.Options;
 using EvenUp.Api.Services;
 
 namespace EvenUp.Api.Controllers;
@@ -11,6 +13,7 @@ namespace EvenUp.Api.Controllers;
 public class AiChatController(IAiChatService aiChatService) : ControllerBase
 {
     [Authorize]
+    [EnableRateLimiting(RateLimitPolicies.AiChat)]
     [HttpPost]
     public async Task<ActionResult<AiChatResponse>> Chat(Guid groupId, AiChatRequest request, CancellationToken ct)
     {

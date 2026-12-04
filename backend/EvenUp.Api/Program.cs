@@ -1,6 +1,9 @@
+using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
@@ -91,6 +94,39 @@ builder.Services
 
 builder.Services.AddAuthorization();
 
+// Per-user (not per-IP) limits: the only abuse-sensitive endpoint right now is the paid AI chat
+// call, and it already requires sign-in. Counters live in this process's memory, so they reset
+// on restart and are per instance — fine for a single instance, not a distributed limit.
+var rateLimitingOptions = builder.Configuration.GetSection(RateLimitingOptions.SectionName).Get<RateLimitingOptions>()
+    ?? new RateLimitingOptions();
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy(RateLimitPolicies.AiChat, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = rateLimitingOptions.AiChatPermitsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+
+    // JSON `{ message }` is the error shape the frontend's apiFetch already knows how to show.
+    options.OnRejected = async (context, ct) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+        }
+
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { message = "You're sending messages too quickly. Please wait a minute and try again." }, ct);
+    };
+});
+
 var app = builder.Build();
 
 // Applying migrations and (optionally) seeding demo data at startup, rather than requiring a
@@ -132,6 +168,9 @@ app.UseCors(FrontendCorsPolicy);
 
 app.UseAuthentication();
 app.UseAuthorization();
+// After CORS (so a 429 still carries CORS headers the browser can read) and after
+// authentication (so the limiter can partition by the signed-in user).
+app.UseRateLimiter();
 
 app.MapControllers();
 
