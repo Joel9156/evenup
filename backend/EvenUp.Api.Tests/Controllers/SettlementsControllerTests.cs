@@ -67,6 +67,43 @@ public class SettlementsControllerTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Messages_DuplicateAccountOverrides_Returns400()
+    {
+        var seed = await SeedAsync();
+        var memberId = Guid.NewGuid();
+        var client = _factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync($"/api/settlements/{seed.SettlementId}/messages", new
+        {
+            accountOverrides = new[]
+            {
+                new { memberId, bankName = "ANZ", accountNumber = "1" },
+                new { memberId, bankName = "BNZ", accountNumber = "2" },
+            },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Messages_DistinctAccountOverrides_StillAccepted()
+    {
+        var seed = await SeedAsync();
+        var client = _factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync($"/api/settlements/{seed.SettlementId}/messages", new
+        {
+            accountOverrides = new[]
+            {
+                new { memberId = Guid.NewGuid(), bankName = "ANZ", accountNumber = "1" },
+                new { memberId = Guid.NewGuid(), bankName = "BNZ", accountNumber = "2" },
+            },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Messages_WithoutToken_DoesNotLeakSavedAccountNumber()
     {
         var seed = await SeedAsync();
