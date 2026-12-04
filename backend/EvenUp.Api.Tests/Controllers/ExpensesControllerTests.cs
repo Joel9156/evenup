@@ -101,4 +101,73 @@ public class ExpensesControllerTests : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    private HttpClient ClientFor(User? user)
+    {
+        var client = _factory.CreateClient();
+        if (user is not null)
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _factory.CreateToken(user));
+        }
+        return client;
+    }
+
+    // Identity binding: CreatedByMemberId is client-supplied, so the server must check it
+    // against who is actually calling.
+
+    [Fact]
+    public async Task Create_AsSignedInMemberWithoutToken_Returns401()
+    {
+        var seed = await SeedGroupAsync();
+
+        var response = await ClientFor(null).PostAsJsonAsync($"/api/groups/{seed.Group.Id}/expenses",
+            CreateBody(seed.Alice.Id, seed.Alice.Id, 40m, (seed.Alice.Id, 40m)));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_AsAnotherUsersMember_Returns403()
+    {
+        var seed = await SeedGroupAsync();
+        var mallory = await _factory.AddUserAsync("Mallory");
+
+        var response = await ClientFor(mallory).PostAsJsonAsync($"/api/groups/{seed.Group.Id}/expenses",
+            CreateBody(seed.Alice.Id, seed.Alice.Id, 40m, (seed.Alice.Id, 40m)));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_AsOwnMemberWithToken_Succeeds()
+    {
+        var seed = await SeedGroupAsync();
+
+        var response = await ClientFor(seed.AliceUser).PostAsJsonAsync($"/api/groups/{seed.Group.Id}/expenses",
+            CreateBody(seed.Alice.Id, seed.Alice.Id, 40m, (seed.Alice.Id, 40m)));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_AsGuestMemberWithoutToken_StillSucceeds()
+    {
+        var seed = await SeedGroupAsync();
+
+        var response = await ClientFor(null).PostAsJsonAsync($"/api/groups/{seed.Group.Id}/expenses",
+            CreateBody(seed.Bob.Id, seed.Bob.Id, 40m, (seed.Alice.Id, 20m), (seed.Bob.Id, 20m)));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_SignedInUserActingAsAGuestMember_Returns403()
+    {
+        var seed = await SeedGroupAsync();
+
+        var response = await ClientFor(seed.AliceUser).PostAsJsonAsync($"/api/groups/{seed.Group.Id}/expenses",
+            CreateBody(seed.Bob.Id, seed.Bob.Id, 40m, (seed.Bob.Id, 40m)));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
 }
